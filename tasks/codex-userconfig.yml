@@ -245,11 +245,14 @@
         - ~/.config/xfce4
         - ~/.urxvt/ext
 
-    - name: Install the resize-font Perl extension
+    - name: Install the urxvt Perl extensions
       ansible.builtin.copy:
-        src: urxvt/resize-font
-        dest: ~/.urxvt/ext/resize-font
+        src: "urxvt/{{ item }}"
+        dest: "~/.urxvt/ext/{{ item }}"
         mode: '0644'
+      loop:
+        - resize-font
+        - tabbed
 
     - name: Set the urxvt X resources
       ansible.builtin.blockinfile:

@@ -67,6 +67,12 @@
 
 - name: Configure the Codex CLI for the login account
   become_user: "{{ local_username }}"
+  tags: codex-extensions
+  vars:
+    ponytail_repo: https://github.com/DietrichGebert/ponytail.git
+    enabled_ponytail: >-
+      {{ (ponytail_plugins.stdout | from_json).installed
+         | selectattr('pluginId', 'equalto', 'ponytail@ponytail') | selectattr('enabled') | list }}
   block:
     - name: Create the user's Codex configuration directory
       ansible.builtin.file:
@@ -74,11 +80,55 @@
         state: directory
         mode: '0700'
 
-    - name: Install the user's Codex configuration
-      ansible.builtin.copy:
-        src: codex/config.toml
-        dest: ~/.codex/config.toml
+    - name: Set the bootstrap defaults in the user's Codex configuration
+      community.general.ini_file:
+        path: ~/.codex/config.toml
+        section: null
+        option: "{{ item.key }}"
+        value: "{{ item.value | to_json }}"
         mode: '0600'
+      loop:
+        - { key: approval_policy, value: never }
+        - { key: sandbox_mode, value: danger-full-access }
+
+    - name: Check for the Ponytail marketplace manifest
+      ansible.builtin.stat:
+        path: ~/.codex/.tmp/marketplaces/ponytail/.agents/plugins/marketplace.json
+      register: ponytail_manifest
+
+    - name: Read the configured Codex marketplaces
+      ansible.builtin.command: /usr/local/bin/codex plugin marketplace list --json
+      register: codex_marketplaces
+      changed_when: false
+      check_mode: false
+      when: ponytail_manifest.stat.exists
+
+    - name: Register the Ponytail marketplace
+      ansible.builtin.command: /usr/local/bin/codex plugin marketplace add {{ ponytail_repo }}
+      when: >-
+        not ponytail_manifest.stat.exists or
+        ponytail_repo not in ((codex_marketplaces.stdout | from_json).marketplaces
+          | selectattr('name', 'equalto', 'ponytail') | map(attribute='marketplaceSource.source'))
+
+    - name: Read installed Ponytail plugins
+      ansible.builtin.command: /usr/local/bin/codex plugin list --marketplace ponytail --json
+      register: ponytail_plugins
+      changed_when: false
+      check_mode: false
+
+    - name: Check the installed Ponytail files against their release
+      ansible.builtin.command:
+        cmd: git --no-optional-locks --git-dir=.git --work-tree=. diff --quiet HEAD --
+        chdir: "~/.codex/plugins/cache/ponytail/ponytail/{{ enabled_ponytail[0].version }}"
+      register: ponytail_diff
+      changed_when: false
+      failed_when: ponytail_diff.rc not in [0, 1, 128]
+      check_mode: false
+      when: enabled_ponytail | length > 0
+
+    - name: Install and enable Ponytail for the Codex user
+      ansible.builtin.command: /usr/local/bin/codex plugin add ponytail@ponytail
+      when: not enabled_ponytail or ponytail_diff.rc != 0
 
 - name: Install the Codex app server unit
   ansible.builtin.template:

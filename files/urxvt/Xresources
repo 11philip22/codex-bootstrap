@@ -23,4 +23,10 @@ URxvt.keysym.Control-V: eval:paste_clipboard
 URxvt.keysym.Control-C: eval:selection_to_clipboard
 URxvt.keysym.Control-Return: \012
 
+! Send Shift+arrows to terminal applications using xterm modifier sequences.
+URxvt.keysym.Shift-Left:  \033[1;2D
+URxvt.keysym.Shift-Right: \033[1;2C
+URxvt.keysym.Shift-Up:    \033[1;2A
+URxvt.keysym.Shift-Down:  \033[1;2B
+
 URxvt.geometry: 150x40

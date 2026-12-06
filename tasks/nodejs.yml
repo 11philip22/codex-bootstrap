@@ -1,0 +1,92 @@
+---
+- name: Install xz support for the Node.js distribution
+  ansible.builtin.apt:
+    name: xz-utils
+    state: present
+
+- name: Read the latest stable Node.js release checksums
+  ansible.builtin.uri:
+    url: https://nodejs.org/dist/latest/SHASUMS256.txt
+    return_content: true
+  register: node_checksums
+  check_mode: false
+
+- name: Read the latest npm release from the registry
+  ansible.builtin.uri:
+    url: https://registry.npmjs.org/npm/latest
+    return_content: true
+  register: npm_release
+  check_mode: false
+
+- name: Install the published Node.js and npm distributions
+  vars:
+    node_arch: "{{ {'amd64': 'x64', 'arm64': 'arm64'}[ansible_facts.packages.dpkg[0].arch] }}"
+    node_manifest_entry: >-
+      {{ (node_checksums.content.splitlines()
+          | select('match', '^[0-9a-f]+ +node-v[0-9.]+-linux-' ~ node_arch ~ '[.]tar[.]xz$')
+          | first).split() }}
+    node_archive: "{{ node_manifest_entry[1] }}"
+    node_dir: "/opt/{{ node_archive | replace('.tar.xz', '') }}"
+    npm_dir: "/opt/npm-{{ npm_release.json.version }}"
+  block:
+    - name: Download the Node.js archive for this machine
+      ansible.builtin.get_url:
+        url: "https://nodejs.org/dist/{{ node_archive.split('-')[1] }}/{{ node_archive }}"
+        dest: "/var/cache/{{ node_archive }}"
+        checksum: "sha256:{{ node_manifest_entry[0] }}"
+        mode: '0644'
+
+    - name: Extract Node.js under /opt
+      ansible.builtin.unarchive:
+        src: "/var/cache/{{ node_archive }}"
+        dest: /opt
+        remote_src: true
+        extra_opts: ['--no-same-owner']
+        owner: root
+        group: root
+
+    - name: Download the npm registry archive
+      ansible.builtin.get_url:
+        url: "{{ npm_release.json.dist.tarball }}"
+        dest: "/var/cache/npm-{{ npm_release.json.version }}.tgz"
+        checksum: "sha1:{{ npm_release.json.dist.shasum }}"
+        mode: '0644'
+
+    - name: Create the npm release directory
+      ansible.builtin.file:
+        path: "{{ npm_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: '0755'
+
+    - name: Extract npm under /opt
+      ansible.builtin.unarchive:
+        src: "/var/cache/npm-{{ npm_release.json.version }}.tgz"
+        dest: "{{ npm_dir }}"
+        remote_src: true
+        extra_opts: ['--strip-components=1', '--no-same-owner']
+        exclude: ['package/npmrc']
+        owner: root
+        group: root
+
+    - name: Keep system-wide npm installs on the default PATH
+      ansible.builtin.copy:
+        dest: "{{ npm_dir }}/npmrc"
+        content: |
+          prefix=/usr/local
+          globalconfig=/etc/npmrc
+        owner: root
+        group: root
+        mode: '0644'
+
+    - name: Make Node.js, npm and npx available system-wide
+      ansible.builtin.file:
+        src: "{{ item.src }}"
+        dest: "/usr/local/bin/{{ item.name }}"
+        state: link
+        force: true
+      loop:
+        - { name: node, src: "{{ node_dir }}/bin/node" }
+        - { name: npm, src: "{{ npm_dir }}/bin/npm-cli.js" }
+        - { name: npx, src: "{{ npm_dir }}/bin/npx-cli.js" }

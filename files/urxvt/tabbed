@@ -1,0 +1,15 @@
+#! perl
+
+# Load the packaged extension in this namespace so it still owns the tabs.
+my $stock_tabbed = "$urxvt::LIBDIR/perl/tabbed";
+do $stock_tabbed;
+die $@ if $@;
+my $stock_key_press = __PACKAGE__->can('tab_key_press')
+   or die "Cannot load the tab key handler from $stock_tabbed: $!";
+
+no warnings 'redefine';
+*tab_key_press = sub {
+   my ($self, $tab, $event) = @_;
+   return if ($event->{state} & urxvt::ShiftMask) && !($event->{state} & urxvt::ControlMask);
+   return $stock_key_press->(@_);
+};
