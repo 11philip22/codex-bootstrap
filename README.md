@@ -2,11 +2,10 @@
 
 ## Requirements
 
-- Debian or Ubuntu on x86-64 or ARM64, booted with systemd, with `deskflow` and `i3lock` available from the configured repositories.
+- Debian with XFCE.
 - Root access and an internet connection to GitHub, nodejs.org, the npm registry, and the system package repositories.
 - A GitHub account with at least one public SSH authentication key you want to authorize for `codex`.
 - For first-time Codex login, a browser and a ChatGPT account with device code login enabled. If needed, enable it in your ChatGPT security settings or ask your workspace admin to enable it.
-- For automatic Deskflow startup, an XFCE X11 desktop using LightDM.
 
 ## Run
 
@@ -21,21 +20,21 @@ cd codex-bootstrap
 ansible-playbook bootstrap.yml
 ```
 
-On the first run, enter the GitHub username, then enter and confirm the shared Linux and Samba password for `codex`. Password input is hidden. Machines set up with an older version prompt once on upgrade.
+When prompted, enter your GitHub username, then enter and confirm the shared Linux and Samba password for `codex`.
 
-Later runs use the saved GitHub username to add new public SSH keys and keep the existing passwords. Removing a key on GitHub does not revoke it on this machine. To set a new shared password, supply `codex_password` in an Ansible Vault file with `ansible-playbook bootstrap.yml -e @secrets.yml --ask-vault-pass`.
+Reruns add new GitHub SSH keys and retain existing keys and passwords. To change the password, set `codex_password` in an Ansible Vault file and run `ansible-playbook bootstrap.yml -e @secrets.yml --ask-vault-pass`.
 
-If the `codex` user is signed out, the playbook prints a URL and a one-time code. Open the URL in your browser and enter the code. The playbook waits for approval, then starts or restarts the service. Subsequent runs skip login while the user is signed in.
+If Codex prompts for login, open the displayed URL in your browser and enter the one-time code.
 
-After bootstrap finishes, sign in to XFCE as `codex`, open Deskflow, and configure the connection to your other computer. Once the connection works, run the optional startup playbook from the repository directory in a root shell.
+Sign in to XFCE as `codex` and connect Deskflow to your other computer. To enable automatic startup, run this from the repository as root.
 
 ```sh
 ansible-playbook deskflow.yml
 ```
 
-On the next reboot, LightDM automatically logs in as `codex` and launches Deskflow with the user's saved settings. The session runs i3lock before opening the XFCE desktop. At the dark lock screen, type the `codex` password and press Enter to unlock.
+On reboot, Deskflow starts as `codex` with its saved settings. At the lock screen, type the `codex` password and press Enter to unlock XFCE.
 
-To update a machine already using automatic Deskflow startup, run both playbooks from the updated checkout, then sign back into the Deskflow session.
+To update, run both playbooks from the updated checkout, then sign back into the Deskflow session.
 
 ```sh
 ansible-playbook bootstrap.yml deskflow.yml
