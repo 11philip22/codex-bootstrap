@@ -48,10 +48,10 @@
     group: root
     mode: '0755'
 
-- name: Install the stars wallpaper
+- name: Install the desktop wallpaper
   ansible.builtin.copy:
-    src: wallpapers/stars-space.jpg
-    dest: /usr/local/share/backgrounds/stars-space.jpg
+    src: wallpapers/desktop.png
+    dest: /usr/local/share/backgrounds/desktop.png
     owner: root
     group: root
     mode: '0644'
@@ -109,13 +109,16 @@
     group: root
     mode: '0755'
 
-- name: Install the XFCE bottom panel helper
+- name: Install the XFCE panel helpers
   ansible.builtin.copy:
-    src: xfce/disable-bottom-panel.sh
-    dest: /usr/local/bin/codex-xfce-disable-bottom-panel
+    src: "xfce/{{ item.src }}"
+    dest: "/usr/local/bin/{{ item.dest }}"
     owner: root
     group: root
     mode: '0755'
+  loop:
+    - { src: configure-panels.py, dest: codex-xfce-configure-panels }
+    - { src: disable-bottom-panel.sh, dest: codex-xfce-disable-bottom-panel }
 
 - name: Configure the desktop at XFCE login
   become_user: "{{ local_username }}"
@@ -136,14 +139,14 @@
           Exec=/usr/local/bin/codex-xfce-applications-icon
           OnlyShowIn=XFCE;
 
-    - name: Disable the bottom XFCE launcher panel at login
+    - name: Configure the XFCE panel layout at login
       ansible.builtin.copy:
         dest: ~/.config/autostart/codex-disable-bottom-panel.desktop
         mode: '0644'
         content: |
           [Desktop Entry]
           Type=Application
-          Name=Disable the bottom XFCE launcher panel
+          Name=Configure XFCE panels and top bar shortcuts
           Exec=/usr/local/bin/codex-xfce-disable-bottom-panel
           OnlyShowIn=XFCE;
 
@@ -201,7 +204,7 @@
           Exec=sh -c "xfconf-query -c xfwm4 -p /general/wrap_windows --create -t bool -s false && xfconf-query -c xfwm4 -p /general/tile_on_move --create -t bool -s true"
           OnlyShowIn=XFCE;
 
-    - name: Apply the stars wallpaper in the user's XFCE session
+    - name: Apply the desktop wallpaper in the user's XFCE session
       ansible.builtin.copy:
         dest: ~/.config/autostart/codex-wallpaper.desktop
         mode: '0644'
