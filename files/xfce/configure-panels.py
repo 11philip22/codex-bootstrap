@@ -7,7 +7,11 @@ import gi
 gi.require_version("Xfconf", "0")
 from gi.repository import GLib, Xfconf
 
-SHORTCUTS = ("xfce4-terminal-emulator.desktop", "xfce4-file-manager.desktop")
+SHORTCUTS = (
+    "xfce4-terminal-emulator.desktop",
+    "xfce4-file-manager.desktop",
+    "com.visualstudio.CodeOSS.desktop",
+)
 
 
 def launcher_source(channel, plugin_id):
