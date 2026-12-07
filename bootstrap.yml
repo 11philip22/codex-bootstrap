@@ -81,6 +81,9 @@
     - name: Install packages
       ansible.builtin.import_tasks: tasks/packages.yml
 
+    - name: Configure Incus
+      ansible.builtin.import_tasks: tasks/incus.yml
+
     - name: Set up the Codex machine
       ansible.builtin.import_tasks: tasks/codex.yml
 

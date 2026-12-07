@@ -1,0 +1,102 @@
+---
+- name: Install Incus and its bridge networking tools
+  ansible.builtin.apt:
+    name: [incus, dnsmasq-base, iptables]
+    state: present
+
+- name: Enable the local Incus socket and instance startup at boot
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: [incus.socket, incus-startup.service]
+
+- name: Read the local Incus default profile
+  ansible.builtin.command: incus --force-local query /1.0/profiles/default
+  register: incus_profile
+  changed_when: false
+  check_mode: false
+
+- name: Supply a root disk when the default profile has none
+  when: >-
+    (incus_profile.stdout | from_json).devices.values()
+    | selectattr('type', 'equalto', 'disk') | selectattr('path', 'defined')
+    | selectattr('path', 'equalto', '/') | list | length == 0
+  block:
+    - name: Read the local Incus storage pool names
+      ansible.builtin.command: incus --force-local storage list --format csv -c n
+      register: incus_pools
+      changed_when: false
+      check_mode: false
+
+    - name: Create the directory-backed default pool
+      ansible.builtin.command: incus --force-local storage create default dir
+      when: "'default' not in incus_pools.stdout_lines"
+
+    - name: Attach the root disk to the default profile
+      ansible.builtin.command: incus --force-local profile device add default root disk path=/ pool=default
+
+- name: Supply networking when the default profile has no NIC
+  when: >-
+    (incus_profile.stdout | from_json).devices.values()
+    | selectattr('type', 'equalto', 'nic') | list | length == 0
+  block:
+    - name: Read the local Incus networks
+      ansible.builtin.command: incus --force-local network list --format json
+      register: incus_networks
+      changed_when: false
+      check_mode: false
+
+    - name: Create the private Incus bridge
+      ansible.builtin.command: incus --force-local network create incusbr0 ipv4.address=auto ipv4.nat=true ipv6.address=none
+      when: "'incusbr0' not in (incus_networks.stdout | from_json | selectattr('managed') | map(attribute='name'))"
+
+    - name: Attach the bridge to the default profile
+      ansible.builtin.command: incus --force-local network attach-profile incusbr0 default eth0
+
+- name: Install the Incus bridge forwarding helper
+  ansible.builtin.copy:
+    src: incus/bridge-forwarding.sh
+    dest: /usr/local/sbin/incus-bridge-forwarding
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Install the Incus bridge forwarding unit
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/incus-bridge-forwarding.service
+    owner: root
+    group: root
+    mode: '0644'
+    content: |
+      [Unit]
+      Description=Allow IPv4 forwarding for guests on incusbr0
+      Before=incus.service
+
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/local/sbin/incus-bridge-forwarding
+
+      [Install]
+      WantedBy=multi-user.target
+  register: incus_forwarding_unit
+
+- name: Check whether systemd has loaded the Incus forwarding unit
+  ansible.builtin.command: systemctl show --property=NeedDaemonReload --value incus-bridge-forwarding.service
+  register: incus_reload_state
+  changed_when: false
+  check_mode: false
+  when: not incus_forwarding_unit.changed
+
+- name: Enable the Incus forwarding chain at boot
+  ansible.builtin.systemd_service:
+    name: incus-bridge-forwarding.service
+    daemon_reload: "{{ incus_forwarding_unit.changed or incus_reload_state.stdout == 'yes' }}"
+    enabled: true
+    state: started
+
+- name: Repair missing Incus forwarding rules
+  ansible.builtin.command: /usr/local/sbin/incus-bridge-forwarding
+  register: incus_forwarding
+  changed_when: "'changed' in incus_forwarding.stdout_lines"
