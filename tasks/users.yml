@@ -1,0 +1,10 @@
+---
+- name: Configure the Codex login account
+  ansible.builtin.user:
+    name: "{{ local_username }}"
+    state: present
+    system: false
+    shell: /bin/bash
+    create_home: true
+    groups: incus-admin
+    append: true

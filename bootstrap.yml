@@ -84,6 +84,9 @@
     - name: Configure Incus
       ansible.builtin.import_tasks: tasks/incus.yml
 
+    - name: Configure local users
+      ansible.builtin.import_tasks: tasks/users.yml
+
     - name: Set up the Codex machine
       ansible.builtin.import_tasks: tasks/codex.yml
 

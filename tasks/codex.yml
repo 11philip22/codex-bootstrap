@@ -1,14 +1,4 @@
 ---
-- name: Configure the Codex login account
-  ansible.builtin.user:
-    name: "{{ local_username }}"
-    state: present
-    system: false
-    shell: /bin/bash
-    create_home: true
-    groups: incus-admin
-    append: true
-
 - name: Authorize the GitHub account's SSH keys for the Codex user
   ansible.posix.authorized_key:
     user: "{{ local_username }}"
