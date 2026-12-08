@@ -46,7 +46,9 @@ ansible-playbook bootstrap.yml deskflow.yml
 The bootstrap playbook installs the following software.
 
 - **Editor and browser.** VSCodium (`codium`) and Google Chrome Stable (`google-chrome-stable`). XFCE pins VSCodium alongside the terminal and file manager on the top panel.
+- **3D graphics.** Blender (`blender`) for modeling, animation and rendering.
 - **Codex.** The OpenAI Codex CLI (`@openai/codex`) and the Ponytail plugin. The Codex app server runs as the `codex` user and listens on `127.0.0.1:4500`.
+- **Code review.** Alibaba's OpenCodeReview CLI (`ocr`) reviews Git changes from the terminal.
 - **Languages and package managers.** Python 3 (`python3`, `python3-dev`, `python3-venv`) with `uv`, Node.js with `npm` and `npx`, Go (`golang-go`), and the Rust toolchain (`rustc`, `cargo`, `rustfmt`, `rust-clippy`).
 - **Build and shell tools.** `build-essential`, `clang`, `cmake`, `pkg-config`, `xz-utils`, `bash-completion`, `ripgrep`, `htop` and Neofetch.
 - **Containers and virtual machines.** Docker Engine and its CLI (`docker.io`), plus Incus (`incus`) with `dnsmasq-base` and `iptables` for guest networking.

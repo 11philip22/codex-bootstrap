@@ -18,8 +18,10 @@
       - clang
       - cmake
       - pkg-config
+      - curl
       - ripgrep
       - htop
+      - blender
       - deskflow
       - elementary-xfce-icon-theme
       - greybird-gtk-theme
@@ -99,6 +101,17 @@
   ansible.builtin.command:
     cmd: /usr/local/bin/node /usr/local/bin/npm install --global --prefix /usr/local --engine-strict @openai/codex
     creates: /usr/local/bin/codex
+
+- name: Install Alibaba's OpenCodeReview CLI
+  vars:
+    ocr_release_url: https://github.com/alibaba/open-code-review/releases/download/v1.14.9
+  ansible.builtin.get_url:
+    url: "{{ ocr_release_url }}/opencodereview-linux-{{ ansible_facts.packages.dpkg[0].arch }}"
+    checksum: "sha256:{{ ocr_release_url }}/sha256sum.txt"
+    dest: /usr/local/bin/ocr
+    owner: root
+    group: root
+    mode: '0755'
 
 - name: Install uv in its own virtual environment
   ansible.builtin.pip:

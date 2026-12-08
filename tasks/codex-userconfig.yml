@@ -30,7 +30,7 @@
         dest: ~/.config/VSCodium/User/settings.json
         mode: '0644'
 
-- name: Set the Codex user's global Git identity
+- name: Set the Codex user's global Git identity and default branch
   become_user: "{{ local_username }}"
   community.general.git_config:
     scope: global
@@ -39,6 +39,7 @@
   loop:
     - { name: user.name, value: "11philip22" }
     - { name: user.email, value: "philipwoldhek@gmail.com" }
+    - { name: init.defaultBranch, value: "master" }
 
 - name: Create the local wallpapers directory
   ansible.builtin.file:
