@@ -16,6 +16,7 @@
       - golang-go
       - build-essential
       - clang
+      - clang-format
       - cmake
       - pkg-config
       - curl
