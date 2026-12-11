@@ -11,6 +11,8 @@ urxvt*depth: 32
 urxvt*background: #000000
 urxvt*foreground: #ffffff
 
+URxvt.color4: #78a9ff
+URxvt.color12: #a6c8ff
 URxvt.cursorColor: magenta
 
 URxvt.perl-ext-common: tabbed,resize-font

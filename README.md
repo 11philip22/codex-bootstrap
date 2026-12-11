@@ -3,7 +3,7 @@
 ## Requirements
 
 - Debian with XFCE.
-- Root access and an internet connection to GitHub, nodejs.org, the npm registry, and the system package repositories.
+- Root access and an internet connection to GitHub, nodejs.org, the npm registry, Flathub, and the system package repositories.
 - A GitHub account with at least one public SSH authentication key you want to authorize for `codex`.
 
 ## Run

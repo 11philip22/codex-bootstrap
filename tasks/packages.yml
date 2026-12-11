@@ -15,14 +15,20 @@
       - rust-clippy
       - golang-go
       - build-essential
+      - autoconf
+      - libtool-bin
       - clang
-      - clang-format
+      - clang-format-22
       - cmake
       - pkg-config
       - curl
+      - gh
+      - glab
+      - jq
       - ripgrep
       - htop
       - blender
+      - flatpak
       - deskflow
       - elementary-xfce-icon-theme
       - greybird-gtk-theme
@@ -35,6 +41,43 @@
       - samba
       - python3-samba
     state: present
+
+- name: Add the Flathub stable repository
+  community.general.flatpak_remote:
+    name: flathub
+    flatpakrepo_url: https://dl.flathub.org/repo/flathub.flatpakrepo
+    state: present
+
+- name: Install the latest stable KiCad
+  community.general.flatpak:
+    name: org.kicad.KiCad
+    remote: flathub
+    state: latest
+
+- name: Install KiCad shell commands
+  ansible.builtin.copy:
+    dest: "/usr/local/bin/{{ item.name }}"
+    content: |
+      #!/bin/sh
+      exec /usr/bin/flatpak run --system --filesystem={{ projects_dir | quote }} {{ item.args }} "$@"
+    owner: root
+    group: root
+    mode: '0755'
+  loop:
+    - name: kicad
+      args: org.kicad.KiCad
+    - name: kicad-cli
+      args: --command=kicad-cli org.kicad.KiCad
+
+- name: Make the Clang 22 formatting tools available under their standard names
+  ansible.builtin.file:
+    src: "/usr/bin/{{ item }}-22"
+    dest: "/usr/local/bin/{{ item }}"
+    state: link
+  loop:
+    - clang-format
+    - clang-format-diff
+    - git-clang-format
 
 - name: Make Python 3 available as the python command
   ansible.builtin.file:
