@@ -1,0 +1,116 @@
+---
+- name: Provision the GitLab CI runner VM
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    runner_name: runner
+    runner_cpu: '4'
+    runner_memory: 8GiB
+    runner_disk: 40GiB
+    runner_vm: >-
+      {{ runner_instances.stdout | from_json | selectattr('name', 'equalto', runner_name)
+         | first | default({}) }}
+
+  tasks:
+    - name: Read the local Incus instance
+      ansible.builtin.command: incus --force-local list {{ runner_name | quote }} --format json
+      register: runner_instances
+      changed_when: false
+      check_mode: false
+
+    - name: Launch the Ubuntu 24.04 cloud VM
+      ansible.builtin.command: >-
+        incus --force-local launch images:ubuntu/24.04/cloud {{ runner_name | quote }} --vm
+        -c limits.cpu={{ runner_cpu | quote }} -c limits.memory={{ runner_memory | quote }}
+        -d root,size={{ runner_disk | quote }}
+      when: not runner_vm
+
+    - name: Reconcile an existing runner VM
+      when: runner_vm | length > 0
+      block:
+        - name: Require an Ubuntu 24.04 cloud VM before configuring it
+          ansible.builtin.assert:
+            that:
+              - runner_vm.type == 'virtual-machine'
+              - runner_vm.expanded_config.get('image.os') == 'Ubuntu'
+              - runner_vm.expanded_config.get('image.release') == 'noble'
+              - runner_vm.expanded_config.get('image.variant') == 'cloud'
+            fail_msg: "{{ runner_name }} already exists and must be an Ubuntu 24.04 cloud VM."
+
+        - name: Set the runner CPU and memory limits
+          ansible.builtin.command: >-
+            incus --force-local config set {{ runner_name | quote }}
+            limits.cpu={{ runner_cpu | quote }} limits.memory={{ runner_memory | quote }}
+          when: >-
+            runner_vm.expanded_config.get('limits.cpu') != runner_cpu or
+            runner_vm.expanded_config.get('limits.memory') != runner_memory
+
+        - name: Set the runner root disk size
+          ansible.builtin.command: >-
+            incus --force-local config device {{ 'set' if 'root' in runner_vm.devices else 'override' }}
+            {{ runner_name | quote }} root size={{ runner_disk | quote }}
+          when: runner_vm.expanded_devices.root.get('size') != runner_disk
+
+        - name: Start the runner VM
+          ansible.builtin.command: incus --force-local start {{ runner_name | quote }}
+          when: runner_vm.status != 'Running'
+
+    - name: Configure GitLab Runner inside the VM
+      vars:
+        ansible_connection: community.general.incus
+        ansible_incus_host: "{{ runner_name }}"
+        ansible_python_interpreter: /usr/bin/python3
+      when: not ansible_check_mode or runner_vm.get('status') == 'Running'
+      block:
+        - name: Wait for the Incus guest agent
+          ansible.builtin.wait_for_connection:
+            timeout: 300
+
+        - name: Wait for cloud-init to finish
+          ansible.builtin.command: cloud-init status --wait
+          register: runner_cloud_init
+          changed_when: false
+          failed_when: runner_cloud_init.rc not in [0, 2]
+          check_mode: false
+
+        - name: Read installed guest packages
+          ansible.builtin.package_facts:
+            manager: apt
+
+        - name: Install Docker and its Ansible module dependency in the VM
+          ansible.builtin.apt:
+            name: [docker.io, python3-requests]
+            state: present
+            update_cache: true
+          when: "'docker.io' not in ansible_facts.packages or 'python3-requests' not in ansible_facts.packages"
+
+        - name: Enable and start Docker in the VM
+          ansible.builtin.systemd_service:
+            name: docker
+            enabled: true
+            state: started
+
+        - name: Read the existing runner container
+          community.docker.docker_container_info:
+            name: gitlab-runner
+          register: runner_container
+
+        - name: Run GitLab Runner with persistent configuration and the guest Docker socket
+          vars:
+            runner_binds:
+              - /srv/gitlab-runner:/etc/gitlab-runner
+              - /var/run/docker.sock:/var/run/docker.sock
+            current_binds: >-
+              {{ runner_container.container.HostConfig.Binds | default([], true)
+                 | map('regex_replace', ':rw$', '') | sort }}
+          community.docker.docker_container:
+            name: gitlab-runner
+            image: gitlab/gitlab-runner:latest
+            state: started
+            restart_policy: always
+            volumes: "{{ runner_binds }}"
+            comparisons:
+              # Docker CLI omits the :rw suffix for default writable binds.
+              volumes: "{{ 'ignore' if current_binds == runner_binds | sort else 'strict' }}"

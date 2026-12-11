@@ -5,6 +5,7 @@
 - Debian with XFCE.
 - Root access and an internet connection to GitHub, nodejs.org, the npm registry, Flathub, and the system package repositories.
 - A GitHub account with at least one public SSH authentication key you want to authorize for `codex`.
+- The optional GitLab CI runner VM requires KVM and network access to the Incus image server, Ubuntu package repositories, and Docker Hub.
 
 ## Run
 
@@ -35,10 +36,22 @@ ansible-playbook deskflow.yml
 
 On reboot, Deskflow starts as `codex` with its saved settings. At the lock screen, type the `codex` password and press Enter to unlock XFCE.
 
-To update, run both playbooks from the updated checkout, then sign back into the Deskflow session.
+To update a machine using Deskflow automatic startup, run these playbooks from the updated checkout, then sign back into the Deskflow session.
 
 ```sh
 ansible-playbook bootstrap.yml deskflow.yml
+```
+
+After bootstrap, run this command to create or update the optional GitLab CI runner VM.
+
+```sh
+ansible-playbook gitlab-runner.yml
+```
+
+To register a runner, run the following command and enter your GitLab instance URL and runner authentication token when prompted.
+
+```sh
+incus exec runner -- docker exec -it gitlab-runner gitlab-runner register
 ```
 
 ### Installed software
