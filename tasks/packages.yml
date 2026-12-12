@@ -137,6 +137,17 @@
     manager: apt
   tags: nodejs
 
+- name: Install minikube
+  vars:
+    minikube_url: "https://github.com/kubernetes/minikube/releases/download/v1.39.0/minikube-linux-{{ ansible_facts.packages.dpkg[0].arch }}"
+  ansible.builtin.get_url:
+    url: "{{ minikube_url }}"
+    checksum: "sha256:{{ minikube_url }}.sha256"
+    dest: /usr/local/bin/minikube
+    owner: root
+    group: root
+    mode: '0755'
+
 - name: Install the latest Node.js and npm
   ansible.builtin.import_tasks: nodejs.yml
   tags: nodejs
