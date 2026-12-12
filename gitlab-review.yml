@@ -1,0 +1,186 @@
+---
+- name: Provision the GitLab code review runner VM
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  vars:
+    runner_name: gitlab-review
+    runner_cpu: '4'
+    runner_memory: 8GiB
+    runner_disk: 40GiB
+    runner_home: /home/gitlab-runner
+
+    runner_vm: >-
+      {{ runner_instances.stdout | from_json
+         | selectattr('name', 'equalto', runner_name)
+         | first | default({}) }}
+
+  tasks:
+    - name: Read the local Incus instance
+      ansible.builtin.command: >-
+        incus --force-local list {{ runner_name | quote }} --format json
+      register: runner_instances
+      changed_when: false
+      check_mode: false
+
+    - name: Launch the Ubuntu 24.04 cloud VM
+      ansible.builtin.command: >-
+        incus --force-local launch
+        images:ubuntu/24.04/cloud {{ runner_name | quote }} --vm
+        -c limits.cpu={{ runner_cpu | quote }}
+        -c limits.memory={{ runner_memory | quote }}
+        -d root,size={{ runner_disk | quote }}
+      when: not runner_vm
+
+    - name: Reconcile an existing runner VM
+      when: runner_vm | length > 0
+      block:
+        - name: Require an Ubuntu 24.04 VM
+          ansible.builtin.assert:
+            that:
+              - runner_vm.type == 'virtual-machine'
+              - runner_vm.expanded_config.get('image.os') == 'Ubuntu'
+              - runner_vm.expanded_config.get('image.release') == 'noble'
+            fail_msg: "{{ runner_name }} must be an Ubuntu 24.04 VM."
+
+        - name: Set CPU and memory limits
+          ansible.builtin.command: >-
+            incus --force-local config set {{ runner_name | quote }}
+            limits.cpu={{ runner_cpu | quote }}
+            limits.memory={{ runner_memory | quote }}
+          when: >-
+            runner_vm.expanded_config.get('limits.cpu') != runner_cpu or
+            runner_vm.expanded_config.get('limits.memory') != runner_memory
+
+        - name: Set the runner root disk size
+          ansible.builtin.command: >-
+            incus --force-local config device
+            {{ 'set' if 'root' in runner_vm.devices else 'override' }}
+            {{ runner_name | quote }} root size={{ runner_disk | quote }}
+          when: runner_vm.expanded_devices.root.get('size') != runner_disk
+
+        - name: Start the runner VM
+          ansible.builtin.command: >-
+            incus --force-local start {{ runner_name | quote }}
+          when: runner_vm.status != 'Running'
+
+    - name: Configure GitLab Runner inside the VM
+      vars:
+        ansible_connection: community.general.incus
+        ansible_incus_host: "{{ runner_name }}"
+        ansible_python_interpreter: /usr/bin/python3
+      when: not ansible_check_mode
+      block:
+        - name: Wait for the Incus guest agent
+          ansible.builtin.wait_for_connection:
+            timeout: 300
+
+        - name: Check whether cloud-init is installed
+          ansible.builtin.stat:
+            path: /usr/bin/cloud-init
+          register: runner_cloud_init_binary
+
+        - name: Wait for cloud-init to finish
+          ansible.builtin.command: cloud-init status --wait
+          register: runner_cloud_init
+          changed_when: false
+          failed_when: runner_cloud_init.rc not in [0, 2]
+          when: runner_cloud_init_binary.stat.exists
+
+        - name: Install required packages
+          ansible.builtin.apt:
+            name:
+              - ca-certificates
+              - curl
+              - git
+              - jq
+              - gnupg
+              - sudo
+              - netcat-openbsd
+            state: present
+            update_cache: true
+            cache_valid_time: 3600
+
+        - name: Check GitLab Runner repository
+          ansible.builtin.stat:
+            path: /etc/apt/sources.list.d/runner_gitlab-runner.list
+          register: runner_repository
+
+        - name: Configure GitLab Runner repository
+          when: not runner_repository.stat.exists
+          block:
+            - name: Download GitLab repository installer
+              ansible.builtin.get_url:
+                url: https://packages.gitlab.com/install/repositories/runner/gitlab-runner/script.deb.sh
+                dest: /root/install-gitlab-runner.sh
+                mode: '0700'
+
+            - name: Install GitLab repository
+              ansible.builtin.command:
+                cmd: bash /root/install-gitlab-runner.sh
+                creates: /etc/apt/sources.list.d/runner_gitlab-runner.list
+
+        - name: Install GitLab Runner
+          ansible.builtin.apt:
+            name: gitlab-runner
+            state: present
+            update_cache: true
+
+        - name: Enable and start GitLab Runner
+          ansible.builtin.systemd_service:
+            name: gitlab-runner
+            enabled: true
+            state: started
+
+        - name: Check Open Code Review installation
+          ansible.builtin.stat:
+            path: /usr/local/bin/ocr
+          register: runner_ocr_binary
+
+        - name: Install Open Code Review
+          when: not runner_ocr_binary.stat.exists
+          block:
+            - name: Download Open Code Review installer
+              ansible.builtin.get_url:
+                url: https://raw.githubusercontent.com/alibaba/open-code-review/main/install.sh
+                dest: /root/install-ocr.sh
+                mode: '0700'
+
+            - name: Install OCR binary
+              ansible.builtin.command:
+                cmd: sh /root/install-ocr.sh
+                creates: /usr/local/bin/ocr
+              environment:
+                OCR_INSTALL_DIR: /usr/local/bin
+
+        - name: Create Open Code Review configuration directory
+          ansible.builtin.file:
+            path: "{{ runner_home }}/.opencodereview"
+            state: directory
+            owner: gitlab-runner
+            group: gitlab-runner
+            mode: '0700'
+
+        - name: Configure Open Code Review
+          ansible.builtin.copy:
+            dest: "{{ runner_home }}/.opencodereview/config.json"
+            owner: gitlab-runner
+            group: gitlab-runner
+            mode: '0600'
+            content: |
+              {
+                  "provider": "chatgpt",
+                  "effort": "high",
+                  "providers": {
+                      "chatgpt": {
+                          "model": "gpt-6.2-astra",
+                          "extra_body": {
+                              "reasoning": {
+                                  "effort": "xhigh"
+                              }
+                          }
+                      }
+                  },
+                  "llm": {}
+              }
