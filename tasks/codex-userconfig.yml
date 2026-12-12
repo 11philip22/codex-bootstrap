@@ -30,6 +30,22 @@
         dest: ~/.config/VSCodium/User/settings.json
         mode: '0644'
 
+- name: Configure OpenCodeReview for the desktop user
+  become_user: "{{ local_username }}"
+  block:
+    - name: Create the OpenCodeReview configuration directory
+      ansible.builtin.file:
+        path: ~/.opencodereview
+        state: directory
+        mode: '0700'
+
+    - name: Install the default OpenCodeReview configuration
+      ansible.builtin.copy:
+        src: opencodereview/config.json
+        dest: ~/.opencodereview/config.json
+        mode: '0600'
+        force: false
+
 - name: Set the Codex user's global Git identity and default branch
   become_user: "{{ local_username }}"
   community.general.git_config:

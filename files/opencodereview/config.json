@@ -1,0 +1,15 @@
+{
+    "provider": "chatgpt",
+    "effort": "high",
+    "providers": {
+        "chatgpt": {
+            "model": "gpt-6.2-astra",
+            "extra_body": {
+                "reasoning": {
+                    "effort": "xhigh"
+                }
+            }
+        }
+    },
+    "llm": {}
+}
